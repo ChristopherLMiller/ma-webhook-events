@@ -13,7 +13,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 from music_assistant_models.enums import EventType, ImageType, PlaybackState, ProviderTier
 from music_assistant_models.event import MassEvent
-from music_assistant_models.media_items import MediaItemImage
+from music_assistant_models.media_items import MediaItemImage, ProviderMapping, Track
 from music_assistant_models.player_queue import PlayerQueue
 from music_assistant_models.queue_item import QueueItem
 
@@ -152,6 +152,55 @@ async def test_queue_events(mass: MusicAssistant, receiver: tuple[Receiver, str]
     await asyncio.sleep(0.5)
     assert rec.events()[-2:] == ["track_changed", "playback_state_changed"]
     assert rec.events().count("seek") == 1
+
+
+async def test_resume_and_preview_length(
+    mass: MusicAssistant, receiver: tuple[Receiver, str]
+) -> None:
+    """A resume counts from the moment it resumes, and a measured preview does not cut the length."""
+    rec, url = receiver
+    provider = await _add_agent(mass, url)
+    now = time.time()
+
+    def fire(queue: PlayerQueue) -> Any:
+        return provider._on_queue_event(  # noqa: SLF001
+            MassEvent(EventType.QUEUE_UPDATED, object_id=queue.queue_id, data=queue)
+        )
+
+    queue = _queue("1", PlaybackState.PLAYING, 0, now - 60)
+    assert queue.current_item is not None
+    # the catalog says 271 s; the server measured a 30 s stream
+    queue.current_item.media_item = Track(
+        item_id="1",
+        provider="test",
+        name="Song 1",
+        duration=271,
+        provider_mappings={
+            ProviderMapping(item_id="1", provider_domain="test", provider_instance="test")
+        },
+    )
+    queue.current_item.duration = 30
+    await fire(queue)
+    payload = await rec.next_payload()
+    assert payload["track"]["duration"] == 271
+
+    # paused at 40 s, 20 s ago; resumed now, with the position still from the pause
+    queue.state = PlaybackState.PAUSED
+    queue.elapsed_time, queue.elapsed_time_last_updated = 40, now - 20
+    await fire(queue)
+    await rec.next_payload()
+    queue.state = PlaybackState.PLAYING
+    await fire(queue)
+    payload = await rec.next_payload()
+    assert payload["data"]["state"] == "playing"
+    assert payload["track"]["position"] == pytest.approx(40, abs=0.5)
+    assert payload["track"]["started_at"] == pytest.approx(time.time() - 40, abs=0.5)
+
+    # the player's next report, 5 s on, is no seek
+    queue.elapsed_time, queue.elapsed_time_last_updated = 45, time.time() + 5
+    await fire(queue)
+    await asyncio.sleep(0.3)
+    assert "seek" not in rec.events()
 
 
 async def test_user_filter(mass: MusicAssistant, receiver: tuple[Receiver, str]) -> None:

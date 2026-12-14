@@ -5,6 +5,8 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any
 
+from music_assistant_models.enums import PlaybackState
+
 from .constants import PAYLOAD_VERSION
 from .delivery import new_delivery_id
 
@@ -52,27 +54,40 @@ def envelope(  # noqa: PLR0913
 
 
 def track_payload(
-    mass: MusicAssistant, queue: PlayerQueue, item: QueueItem, *, include_image: bool
+    mass: MusicAssistant,
+    queue: PlayerQueue,
+    item: QueueItem,
+    *,
+    anchor: float,
+    include_image: bool,
 ) -> dict[str, Any]:
     """
     Return what a queue is playing, with timestamps a receiver can show progress from.
 
-    ``started_at`` and ``ends_at`` are unix timestamps derived from the position, which is what
-    a Discord rich presence needs; they are only valid while ``state`` is ``playing``.
+    ``position`` is the position at the time of the event. ``started_at`` and ``ends_at`` are
+    unix timestamps derived from it, which is what a Discord rich presence needs; they are only
+    valid while ``state`` is ``playing``.
 
     :param mass: The server.
     :param queue: The queue that plays the item.
     :param item: The item of the queue.
+    :param anchor: The unix time at which the queue's ``elapsed_time`` held.
     :param include_image: Include the url of the artwork.
     """
     media = item.media_item
     album = getattr(media, "album", None)
     artists = [artist.name for artist in getattr(media, "artists", None) or []]
     stream = item.streamdetails.stream_metadata if item.streamdetails else None
-    duration = item.duration or (stream.duration if stream else None)
+    # the server can replace the item's length with the length of audio a stream delivered,
+    # such as a 30 s preview, so the longer of it and the catalog's length wins
+    lengths = [length for length in (getattr(media, "duration", None), item.duration) if length]
+    duration = max(lengths) if lengths else (stream.duration if stream else None)
+    speed = queue.playback_speed or 1.0
+    now = time.time()
     position = queue.elapsed_time
-    updated = queue.elapsed_time_last_updated
-    started_at = updated - position / (queue.playback_speed or 1.0)
+    if queue.state == PlaybackState.PLAYING:
+        position += max(now - anchor, 0) * speed
+    started_at = now - position / speed
     image_url: str | None = None
     if include_image:
         if stream and stream.image_url:
