@@ -1,0 +1,21 @@
+services:
+  discord-presence:
+    build:
+      context: ..
+      dockerfile: discord-pi/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8765:8765"   # the webhook Music Assistant posts to
+      - "5900:5900"   # VNC, only needed to log in to Discord once; remove afterwards
+    shm_size: 512m
+    environment:
+      DISCORD_CLIENT_ID: "your application id"
+      MA_WEBHOOK_SECRET: "the signing secret of the agent"
+      MA_USERNAME: ""                # optional: only this Music Assistant user
+      DISCORD_ARTWORK_WEBHOOK: ""    # optional: see discord_presence.py
+      VNC_PASSWORD: "change me"      # empty: no VNC
+    volumes:
+      - vesktop:/home/discord/.config/vesktop   # keeps the login
+
+volumes:
+  vesktop:

@@ -1,0 +1,74 @@
+{
+  "manifest": {
+    "name": "Webhook events",
+    "description": "Sends playback events (track changes, play state, seeks, volume, favorites) with the player, the user and the track details and artwork they concern as JSON to a webhook URL you set, so other apps such as a Discord rich presence can act on them. Never sends audio."
+  },
+  "setup_flow": {
+    "user": {
+      "title": "Where to send the events",
+      "description": "Each instance of this plugin is one agent that posts to one URL. Add another instance for another app."
+    }
+  },
+  "config_entries": {
+    "webhook_url": {
+      "label": "Webhook URL",
+      "description": "The http(s) address the events are posted to as JSON."
+    },
+    "signing_secret": {
+      "label": "Signing secret",
+      "description": "When set, every request carries an X-MA-Signature header: sha256= and the HMAC-SHA256 of the X-MA-Timestamp header, a dot and the body. Leave empty to send unsigned."
+    },
+    "authorization_header": {
+      "label": "Authorization header",
+      "description": "Sent as the Authorization header, such as Bearer <token>."
+    },
+    "events": {
+      "label": "Events to send",
+      "options": {
+        "track_changed": "Track changed",
+        "playback_state_changed": "Playback state changed (playing, paused, idle)",
+        "seek": "Position changed (seek)",
+        "queue_ended": "Queue ended",
+        "track_played": "Track played (scrobble report)",
+        "volume_changed": "Volume changed",
+        "power_changed": "Player turned on or off",
+        "favorite_updated": "Favorite changed"
+      }
+    },
+    "only_users": {
+      "label": "Only for these users",
+      "description": "Leave empty to send events for every user."
+    },
+    "only_players": {
+      "label": "Only for these players",
+      "description": "Leave empty to send events for every player."
+    },
+    "skip_anonymous": {
+      "label": "Skip playback without a user",
+      "description": "Playback started outside Music Assistant, such as from a speaker's own app, has no user."
+    },
+    "include_image": {
+      "label": "Include artwork URL",
+      "description": "Adds track.image_url: the music service's own artwork URL where there is one, otherwise a URL of this server."
+    },
+    "embed_image": {
+      "label": "Embed artwork the internet cannot reach",
+      "description": "When the artwork is only served by this server, such as that of local files, also sends a small copy (300 px) in track.image_data as a data URL, so a receiver outside your network can show it."
+    },
+    "timeout": {
+      "label": "Timeout (seconds)"
+    },
+    "retries": {
+      "label": "Retries for a failed delivery"
+    },
+    "send_test": {
+      "label": "Send a test event"
+    }
+  },
+  "config_actions": {
+    "test_sent": "The webhook answered with HTTP {0}"
+  },
+  "errors": {
+    "invalid_url": "Enter an http:// or https:// URL."
+  }
+}
