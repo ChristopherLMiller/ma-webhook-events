@@ -9,6 +9,7 @@ such as a Discord rich presence that shows the track a user plays.
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
@@ -86,6 +87,9 @@ class _QueueSnapshot:
     position_updated: float
     speed: float
     ended: bool
+    # when ``position`` held: the server does not update it on a resume, so while playing it
+    # is the later of its own time and the moment playback (re)started
+    anchor: float
 
 
 @dataclass
@@ -389,19 +393,29 @@ class WebhookEventsProvider(PluginProvider):
     # queue events: track changes, playback state, seeks and the end of a queue
 
     @staticmethod
-    def _snapshot_queue(queue: PlayerQueue) -> _QueueSnapshot:
+    def _snapshot_queue(queue: PlayerQueue, before: _QueueSnapshot | None = None) -> _QueueSnapshot:
         item = queue.current_item
         track_key = None
         if item is not None:
             stream = item.streamdetails.stream_metadata if item.streamdetails else None
             track_key = (item.queue_item_id, stream.title if stream else None)
+        updated = queue.elapsed_time_last_updated
+        anchor = updated
+        if before is not None:
+            if updated == before.position_updated:
+                # no new position from the player
+                anchor = before.anchor
+            if queue.state == PlaybackState.PLAYING and before.state != PlaybackState.PLAYING:
+                # resumed now: the position can still be the one from before the pause
+                anchor = max(anchor, time.time())
         return _QueueSnapshot(
             track_key=track_key,
             state=queue.state,
             position=queue.elapsed_time,
-            position_updated=queue.elapsed_time_last_updated,
+            position_updated=updated,
             speed=queue.playback_speed or 1.0,
             ended=queue.ended,
+            anchor=anchor,
         )
 
     async def _on_queue_event(self, event: MassEvent) -> None:
@@ -414,12 +428,16 @@ class WebhookEventsProvider(PluginProvider):
         if queue is None:
             return
         before = self._queues.get(queue_id)
-        now = self._snapshot_queue(queue)
+        now = self._snapshot_queue(queue, before)
         self._queues[queue_id] = now
         item = queue.current_item
         user_id = item.userid if item else None
         include_image = bool(self.config.get_value(CONF_INCLUDE_IMAGE, default=True))
-        track = track_payload(self.mass, queue, item, include_image=include_image) if item else None
+        track = (
+            track_payload(self.mass, queue, item, anchor=now.anchor, include_image=include_image)
+            if item
+            else None
+        )
         image = local_image(item) if item else None
 
         if now.track_key != (before.track_key if before else None) and item is not None:
@@ -459,7 +477,7 @@ class WebhookEventsProvider(PluginProvider):
         """Return where playback would be now without a seek."""
         if before.state != PlaybackState.PLAYING:
             return before.position
-        return before.position + (now.position_updated - before.position_updated) * before.speed
+        return before.position + (now.anchor - before.anchor) * before.speed
 
     def _is_seek(self, before: _QueueSnapshot, now: _QueueSnapshot) -> bool:
         if now.track_key != before.track_key or now.state == PlaybackState.IDLE:
