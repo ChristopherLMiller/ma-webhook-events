@@ -125,6 +125,18 @@ This repository follows the
 `uv sync`, then `uv run pytest`, `uv run ruff check .`, `uv run mypy` and `uv run codespell`;
 `scripts/run.sh` starts a server with the plugin loaded at <http://localhost:8095>.
 
+### Releases
+
+A pull request that changes `webhook_events/` gets its version and [changelog](CHANGELOG.md) from
+its commit messages, as a commit added by a workflow. Merging it publishes the release once the
+checks pass.
+
+| Commit message | Version |
+|---|---|
+| `feat!: …`, or a `BREAKING CHANGE:` line | 1.2.3 → 2.0.0 |
+| `feat: …` or `Add …` | 1.2.3 → 1.3.0 |
+| `fix: …` or anything else | 1.2.3 → 1.2.4 |
+
 ## Licence
 
 Apache-2.0.

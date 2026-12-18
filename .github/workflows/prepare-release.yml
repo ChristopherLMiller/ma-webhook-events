@@ -1,0 +1,49 @@
+name: Prepare release
+
+# Writes the version and the changelog of the next release onto every pull request that changes
+# the provider, with scripts/prepare_release.py. Merging it then publishes that release (ci.yml).
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    name: Version and changelog
+    # a pull request from a fork cannot be pushed to; its changes go into the next release
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start the CI on the new commit
+      contents: write # push the new commit
+    env:
+      BRANCH: ${{ github.head_ref }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set the version and the changelog
+        run: python3 scripts/prepare_release.py
+      - name: Push them to the pull request
+        run: |
+          if git diff --quiet; then
+            echo "Nothing to change"
+            exit 0
+          fi
+          version=$(sed -nE 's/^version = "(.+)"$/\1/p' pyproject.toml)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Prepare release $version"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
+          # a push by a workflow starts no other workflow, so start the checks by hand
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

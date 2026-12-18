@@ -42,3 +42,7 @@ have the full text.
   docstring on the line after the quotes, comments only where the code is not obvious.
 - The server pin is the `music-assistant` line in `pyproject.toml`; change it only when asked,
   with `scripts/server_pin.py`.
+- Never set the version or edit `CHANGELOG.md` by hand: a workflow writes both onto the pull
+  request from the subjects of the commits that change `webhook_events/`, and merging publishes the
+  release. Users read those subjects, so say what changes for them. Start one with `feat: ` for a
+  new feature, `fix: ` for a fix and `feat!: ` for a breaking change; anything else is a patch.
