@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # started by prepare-release.yml on the commit it pushes
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -46,3 +48,29 @@ jobs:
     with:
       folder: webhook_events
       channel: nightly
+
+  release:
+    name: Release
+    needs: [lint, test, catalog]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the version when it is not released yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(sed -nE 's/^version = "(.+)"$/\1/p' pyproject.toml)"
+          tags=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          if grep -qxF "$tag" <<< "$tags"; then
+            echo "$tag is released already"
+            exit 0
+          fi
+          python3 scripts/prepare_release.py --notes > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" \
+            --notes-file "$RUNNER_TEMP/notes.md"
