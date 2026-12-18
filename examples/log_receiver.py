@@ -2,11 +2,11 @@
 Print every webhook event Music Assistant sends, to see what arrives while testing.
 
 Run ``uv run python examples/log_receiver.py`` (or plain ``python3``: it needs nothing but
-Python), then set the agent's Webhook URL to ``http://<this computer>:8765/hook``; with the test
-server on the same computer that is ``http://127.0.0.1:8765/hook``.
+Python), then set the Webhook URL of a webhook to ``http://<this computer>:8765/hook``; with the
+test server on the same computer that is ``http://127.0.0.1:8765/hook``.
 
 Environment variables:
-    MA_WEBHOOK_SECRET   the signing secret of the agent; the signature is checked when set
+    MA_WEBHOOK_SECRET   the signing secret of the webhook; the signature is checked when set
     PORT                the port to listen on (default 8765)
     SHOW_IMAGE_DATA     set to 1 to print track.image_data in full instead of shortened
 """

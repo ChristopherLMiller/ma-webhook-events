@@ -6,7 +6,7 @@ and how delivery behaves. Payload format version: **1**.
 
 ## 1. Concepts
 
-- **Agent**: one configured instance of the plugin. Each agent posts to exactly one URL, and has
+- **Agent**: one webhook configured in the plugin. Each agent posts to exactly one URL, and has
   its own signing secret, its own set of events, and optional filters on users and players. A
   server can have many agents, so one receiver may get requests from several agents. The
   `agent` field names the agent that sent a request.
@@ -96,8 +96,8 @@ after its timestamp, so keep `max_age` at a few minutes.
 - **At least once**: a request that timed out may still have been processed by you, and is
   then sent again. **Deduplicate on `id`** (or the `X-MA-Delivery` header).
 - **Backlog**: up to 200 events wait per agent. While your receiver is down, the oldest waiting
-  events are dropped first. Events still waiting when the agent is reloaded or the server stops
-  are lost.
+  events are dropped first. Events still waiting when the plugin is reloaded (as saving any of
+  its settings does) or the server stops are lost.
 - **No replay of the current state**: when the server starts or an agent is (re)loaded, the plugin
   takes the current state as its starting point and sends nothing for it. A receiver that needs
   the "now playing" state has to keep the last state it was sent.
@@ -128,7 +128,7 @@ Every event has the same top-level shape:
 | `event` | string | The event name (section 5). |
 | `timestamp` | number | When the event was created: unix time in seconds, 3 decimals. |
 | `server_id` | string | Id of the Music Assistant server. |
-| `agent` | string | Name of the agent (plugin instance) that sent it. Users can rename agents. |
+| `agent` | string | Name of the webhook that sent it, or of the plugin when the webhook has no name. Users can rename both. |
 | `player` | [Player](#41-player) or `null` | The player the event is about. `null` for `favorite_updated` and `test`. |
 | `user` | [User](#42-user) or `null` | The user the event is about. `null` for playback without a user and for `test`. |
 | `track` | [Track](#43-track) or `null` | What the player plays. Only set for `track_changed`, `playback_state_changed` and `seek`. |

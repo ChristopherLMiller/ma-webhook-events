@@ -3,12 +3,12 @@
   "domain": "webhook_events",
   "stage": "alpha",
   "name": "Webhook events",
-  "description": "Sends playback events (track changes, play state, seeks, volume, favorites) with the player, the user and the track details and artwork they concern as JSON to a webhook URL you set, so other apps such as a Discord rich presence can act on them. Never sends audio.",
+  "description": "Sends playback events (track changes, play state, seeks, volume, favorites) with the player, the user and the track details and artwork they concern as JSON to the webhook URLs you add, so other apps such as a Discord rich presence can act on them. Never sends audio.",
   "codeowners": [
     "@ChristopherLMiller"
   ],
   "provides": [],
   "requirements": [],
   "documentation": "https://github.com/ChristopherLMiller/ma-webhook-events#readme",
-  "multi_instance": true
+  "multi_instance": false
 }

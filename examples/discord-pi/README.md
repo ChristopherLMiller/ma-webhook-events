@@ -17,8 +17,8 @@ Needs a 64-bit OS and about 500 MB of free memory.
    container with `docker compose restart`.
 5. Afterwards you can remove the `5900` port and empty `VNC_PASSWORD`; the login stays in the
    `vesktop` volume.
-6. In Music Assistant add a Webhook events agent with URL `http://<pi>:8765/hook`, the same
-   signing secret and only your user, and press **Send a test event**: `docker compose logs`
+6. In Music Assistant add a webhook to the Webhook events plugin with URL
+   `http://<pi>:8765/hook`, the same signing secret and only your user, and press **Send a test event**: `docker compose logs`
    shows "Received the test event".
 
 Rich presence also needs **Settings → Activity Privacy → Share your detected activities** on in

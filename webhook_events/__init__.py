@@ -1,15 +1,16 @@
 """
 Webhook events plugin for Music Assistant.
 
-Each instance of this plugin is one agent: it posts the playback events chosen in its options,
-for the users and players chosen there, as JSON to one webhook url. Other apps act on them,
-such as a Discord rich presence that shows the track a user plays.
+The plugin posts playback events as JSON to the webhooks added in its options. Each webhook has
+its own url, authentication, events, users and players. Other apps act on the events, such as a
+Discord rich presence that shows the track a user plays.
 """
 
 from __future__ import annotations
 
 import asyncio
 import time
+import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
@@ -26,31 +27,24 @@ from music_assistant_models.errors import (
 )
 from music_assistant_models.player_queue import PlayerQueue
 
+from music_assistant.constants import CONF_PROVIDERS
 from music_assistant.helpers.config_entries import PLAYBACK_TARGET_TYPES
 from music_assistant.models.plugin import PluginProvider
 
 from .constants import (
+    CONF_ACTION_ADD,
+    CONF_ACTION_REMOVE,
     CONF_ACTION_TEST,
-    CONF_AUTH_HEADER,
-    CONF_EMBED_IMAGE,
-    CONF_EVENTS,
-    CONF_INCLUDE_IMAGE,
-    CONF_PLAYERS,
-    CONF_RETRIES,
-    CONF_SECRET,
-    CONF_SKIP_ANONYMOUS,
-    CONF_TIMEOUT,
-    CONF_URL,
-    CONF_USERS,
-    DEFAULT_EVENTS,
+    CONF_NAME,
+    CONF_WEBHOOKS,
     EMBED_CACHE_SIZE,
     EMBED_IMAGE_SIZE,
     SEEK_THRESHOLD,
-    SELECTABLE_EVENTS,
     WebhookEvent,
 )
-from .delivery import DeliveryError, WebhookSender
+from .delivery import DeliveryError
 from .payloads import envelope, local_image, track_payload
+from .webhook import Webhook, config_key, webhook_entries
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -102,9 +96,9 @@ class _PlayerSnapshot:
 
 
 class WebhookEventsProvider(PluginProvider):
-    """Send Music Assistant events to a webhook."""
+    """Send Music Assistant events to webhooks."""
 
-    _sender: WebhookSender | None = None
+    _webhooks: dict[str, Webhook]
     _unsubscribe: list[Callable[[], None]]
     _queues: dict[str, _QueueSnapshot]
     _players: dict[str, _PlayerSnapshot]
@@ -113,118 +107,56 @@ class WebhookEventsProvider(PluginProvider):
     _embedded: dict[tuple[str, str], str | None]
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
-        """Return the options of this agent: which events, for which users and players."""
-        users = [user for user in await self.mass.webserver.auth.list_users() if user.enabled]
-        players = sorted(
-            (
-                player
-                for player in self.mass.players.iter_players(return_unavailable=True)
-                if player.type in PLAYBACK_TARGET_TYPES
-            ),
-            key=lambda player: player.name.lower(),
-        )
-        return (
+        """Return the button to add a webhook and the options of every webhook."""
+        users = [
+            ConfigValueOption(user.user_id, title=user.display_name or user.username)
+            for user in await self.mass.webserver.auth.list_users()
+            if user.enabled
+        ]
+        players = [
+            ConfigValueOption(player.player_id, title=player.name)
+            for player in sorted(
+                self.mass.players.iter_players(return_unavailable=True),
+                key=lambda player: player.name.lower(),
+            )
+            if player.type in PLAYBACK_TARGET_TYPES
+        ]
+        # no entry gets a value here: after an action the options page keeps what the user
+        # typed but did not save yet in every entry that comes without one
+        entries = [
             ConfigEntry(
-                key=CONF_EVENTS,
-                type=ConfigEntryType.STRING,
-                multi_value=True,
-                required=True,
-                default_value=list(DEFAULT_EVENTS),
-                options=[ConfigValueOption(event.value) for event in SELECTABLE_EVENTS],
-            ),
-            ConfigEntry(
-                key=CONF_USERS,
-                type=ConfigEntryType.STRING,
-                multi_value=True,
-                required=False,
-                default_value=[],
-                options=[
-                    ConfigValueOption(user.user_id, title=user.display_name or user.username)
-                    for user in users
-                ],
-            ),
-            ConfigEntry(
-                key=CONF_PLAYERS,
-                type=ConfigEntryType.STRING,
-                multi_value=True,
-                required=False,
-                default_value=[],
-                options=[
-                    ConfigValueOption(player.player_id, title=player.name) for player in players
-                ],
-            ),
-            ConfigEntry(
-                key=CONF_SKIP_ANONYMOUS,
-                type=ConfigEntryType.BOOLEAN,
-                default_value=False,
-                required=False,
-            ),
-            ConfigEntry(
-                key=CONF_INCLUDE_IMAGE,
-                type=ConfigEntryType.BOOLEAN,
-                default_value=True,
-                required=False,
-            ),
-            ConfigEntry(
-                key=CONF_EMBED_IMAGE,
-                type=ConfigEntryType.BOOLEAN,
-                default_value=True,
-                required=False,
-                depends_on=CONF_INCLUDE_IMAGE,
-            ),
-            ConfigEntry(
-                key=CONF_TIMEOUT,
-                type=ConfigEntryType.INTEGER,
-                default_value=5,
-                range=(1, 30),
-                required=False,
-                advanced=True,
-            ),
-            ConfigEntry(
-                key=CONF_RETRIES,
-                type=ConfigEntryType.INTEGER,
-                default_value=2,
-                range=(0, 5),
-                required=False,
-                advanced=True,
-            ),
-            ConfigEntry(
-                key=CONF_ACTION_TEST,
+                key=CONF_ACTION_ADD,
                 type=ConfigEntryType.ACTION,
-                action=CONF_ACTION_TEST,
+                action=CONF_ACTION_ADD,
                 required=False,
-            ),
-        )
+            )
+        ]
+        for number, webhook_id in enumerate(self._webhook_ids, 1):
+            name = self.config.get_value(config_key(webhook_id, CONF_NAME))
+            entries += webhook_entries(webhook_id, str(name or number), users, players)
+        return tuple(entries)
 
     async def handle_async_init(self) -> None:
-        """Create the sender for the webhook."""
+        """Create the webhooks."""
         self._unsubscribe = []
         self._queues = {}
         self._players = {}
         self._volume_timers = {}
         self._users = {}
         self._embedded = {}
-        url = self.get_setup_value(CONF_URL)
-        if not url:
-            self.logger.warning("No webhook url set; reconfigure this plugin to add one")
-            return
-        self._sender = WebhookSender(
-            self.mass.http_session,
-            self.logger,
-            str(url),
-            secret=cast("str | None", self.get_setup_value(CONF_SECRET)) or None,
-            auth_header=cast("str | None", self.get_setup_value(CONF_AUTH_HEADER)) or None,
-            timeout=float(self.get_config_value(CONF_TIMEOUT, 5, return_type=int)),
-            retries=self.get_config_value(CONF_RETRIES, 2, return_type=int),
-        )
+        self._webhooks = {}
+        for webhook_id in self._webhook_ids:
+            if webhook := self._load_webhook(webhook_id):
+                self._webhooks[webhook_id] = webhook
 
     async def loaded_in_mass(self) -> None:
-        """Start sending and listen to the events this agent sends."""
+        """Start sending and listen to the events the webhooks want."""
         await super().loaded_in_mass()
-        if self._sender is None:
+        if not self._webhooks:
             return
-        self._sender.start()
-        events = self._events
+        for webhook in self._webhooks.values():
+            webhook.sender.start()
+        events = {event for webhook in self._webhooks.values() for event in webhook.events}
         # take the current state as the starting point, so a restart sends no events
         for queue in self.mass.player_queues:
             self._queues[queue.queue_id] = self._snapshot_queue(queue)
@@ -263,23 +195,64 @@ class WebhookEventsProvider(PluginProvider):
         for timer in self._volume_timers.values():
             timer.cancel()
         self._volume_timers.clear()
-        if self._sender is not None:
-            await self._sender.stop()
+        await asyncio.gather(*(webhook.sender.stop() for webhook in self._webhooks.values()))
         await super().unload(is_removed)
 
     async def handle_config_action(
         self, action: str
     ) -> tuple[ConfigEntry, ...] | ConfigActionResult | None:
-        """Send a test event when the user presses the button for it."""
-        if action != CONF_ACTION_TEST:
-            raise ActionUnavailable(f"Unknown action: {action}")
-        if self._sender is None:
-            raise MusicAssistantError("No webhook url set; reconfigure this plugin to add one")
+        """
+        Add, test or remove a webhook when the user presses the button for it.
+
+        :param action: The action id of the pressed button.
+        """
+        if action == CONF_ACTION_ADD:
+            self._store_webhook_ids([*self._webhook_ids, uuid.uuid4().hex[:8]])
+            return await self.get_config_entries()
+        for webhook_id in self._webhook_ids:
+            if action == config_key(webhook_id, CONF_ACTION_TEST):
+                return await self._send_test(webhook_id)
+            if action == config_key(webhook_id, CONF_ACTION_REMOVE):
+                await self._remove_webhook(webhook_id)
+                return await self.get_config_entries()
+        raise ActionUnavailable(f"Unknown action: {action}")
+
+    # the webhooks
+
+    @property
+    def _webhook_ids(self) -> list[str]:
+        stored = self.mass.config.get_raw_provider_config_value(self.instance_id, CONF_WEBHOOKS)
+        return cast("list[str]", stored or [])
+
+    def _store_webhook_ids(self, webhook_ids: list[str]) -> None:
+        self._update_config_value(CONF_WEBHOOKS, webhook_ids, immediate=True)
+
+    def _load_webhook(self, webhook_id: str) -> Webhook | None:
+        """Return a webhook with its saved options, or None while it has no url."""
+        return Webhook.from_config(webhook_id, self.config, self.mass.http_session, self.logger)
+
+    async def _remove_webhook(self, webhook_id: str) -> None:
+        """Stop a webhook and forget it, its secrets included."""
+        self._store_webhook_ids([known for known in self._webhook_ids if known != webhook_id])
+        if webhook := self._webhooks.pop(webhook_id, None):
+            await webhook.sender.stop()
+        for entry in webhook_entries(webhook_id, "", [], []):
+            self.config.values.pop(entry.key, None)
+            self.mass.config.remove(f"{CONF_PROVIDERS}/{self.instance_id}/values/{entry.key}")
+
+    async def _send_test(self, webhook_id: str) -> ConfigActionResult:
+        """Send a test event to a webhook, with the options as they are saved now."""
+        webhook = self._load_webhook(webhook_id)
+        if webhook is None:
+            raise MusicAssistantError(
+                "Enter the URL of this webhook and save before sending a test event",
+                translation_key="webhook_without_url",
+            )
         payload = self._payload(
-            WebhookEvent.TEST, data={"message": "Test event from Music Assistant"}
+            webhook, WebhookEvent.TEST, data={"message": "Test event from Music Assistant"}
         )
         try:
-            status = await self._sender.send(payload)
+            status = await webhook.sender.send(payload)
         except DeliveryError as err:
             raise MusicAssistantError(f"The webhook did not accept the test event: {err}") from err
         return ConfigActionResult(
@@ -288,30 +261,11 @@ class WebhookEventsProvider(PluginProvider):
             translation_args=[str(status)],
         )
 
-    # the options this agent was loaded with
-
-    @property
-    def _events(self) -> set[WebhookEvent]:
-        values = cast("list[str]", self.config.get_value(CONF_EVENTS, DEFAULT_EVENTS) or [])
-        return {WebhookEvent(value) for value in values if value in WebhookEvent}
-
-    def _wants(self, event: WebhookEvent, player_id: str | None, user_id: str | None) -> bool:
-        """Return whether this agent sends an event for a player and a user."""
-        if event not in self._events:
-            return False
-        players = cast("list[str]", self.config.get_value(CONF_PLAYERS, []) or [])
-        if players and player_id is not None and player_id not in players:
-            return False
-        users = cast("list[str]", self.config.get_value(CONF_USERS, []) or [])
-        if user_id is None:
-            # without a user filter, anonymous playback (such as from a speaker's own app) counts
-            return not users and not self.config.get_value(CONF_SKIP_ANONYMOUS, default=False)
-        return not users or user_id in users
-
     # building and sending payloads
 
-    def _payload(
+    def _payload(  # noqa: PLR0913
         self,
+        webhook: Webhook,
         event: WebhookEvent,
         *,
         player_id: str | None = None,
@@ -326,7 +280,7 @@ class WebhookEventsProvider(PluginProvider):
         return envelope(
             event.value,
             server_id=self.mass.server_id,
-            agent=self.name,
+            agent=webhook.name or self.name,
             player=player,
             user=user,
             track=track,
@@ -376,19 +330,34 @@ class WebhookEventsProvider(PluginProvider):
         data: dict[str, Any] | None = None,
         image: MediaItemImage | None = None,
     ) -> None:
-        if self._sender is None or not self._wants(event, player_id, user_id):
+        """Queue an event for every webhook that wants it."""
+        webhooks = [
+            webhook
+            for webhook in self._webhooks.values()
+            if webhook.wants(event, player_id, user_id)
+        ]
+        if not webhooks:
             return
-        if (
-            track is not None
-            and image is not None
-            and self.config.get_value(CONF_INCLUDE_IMAGE, default=True)
-            and self.config.get_value(CONF_EMBED_IMAGE, default=True)
-        ):
-            track = {**track, "image_data": await self._image_data(image)}
-        payload = self._payload(
-            event, player_id=player_id, user=await self._user(user_id), track=track, data=data
-        )
-        self._sender.enqueue(payload)
+        user = await self._user(user_id)
+        image_data = None
+        if image is not None and any(hook.include_image and hook.embed_image for hook in webhooks):
+            image_data = await self._image_data(image)
+        for webhook in webhooks:
+            webhook_track = track
+            if track is not None and not webhook.include_image:
+                webhook_track = {**track, "image_url": None}
+            elif track is not None and webhook.embed_image:
+                webhook_track = {**track, "image_data": image_data}
+            webhook.sender.enqueue(
+                self._payload(
+                    webhook,
+                    event,
+                    player_id=player_id,
+                    user=user,
+                    track=webhook_track,
+                    data=data,
+                )
+            )
 
     # queue events: track changes, playback state, seeks and the end of a queue
 
@@ -432,12 +401,7 @@ class WebhookEventsProvider(PluginProvider):
         self._queues[queue_id] = now
         item = queue.current_item
         user_id = item.userid if item else None
-        include_image = bool(self.config.get_value(CONF_INCLUDE_IMAGE, default=True))
-        track = (
-            track_payload(self.mass, queue, item, anchor=now.anchor, include_image=include_image)
-            if item
-            else None
-        )
+        track = track_payload(self.mass, queue, item, anchor=now.anchor) if item else None
         image = local_image(item) if item else None
 
         if now.track_key != (before.track_key if before else None) and item is not None:

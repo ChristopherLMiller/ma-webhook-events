@@ -33,7 +33,7 @@ def envelope(  # noqa: PLR0913
 
     :param event: The name of the event.
     :param server_id: The id of the Music Assistant server.
-    :param agent: The name of the agent (the provider instance) that sends it.
+    :param agent: The name of the webhook, or of the plugin when the webhook has none.
     :param player: The player the event is about, if any.
     :param user: The user the event is about, if any.
     :param track: What the player is playing, if relevant.
@@ -59,7 +59,6 @@ def track_payload(
     item: QueueItem,
     *,
     anchor: float,
-    include_image: bool,
 ) -> dict[str, Any]:
     """
     Return what a queue is playing, with timestamps a receiver can show progress from.
@@ -72,7 +71,6 @@ def track_payload(
     :param queue: The queue that plays the item.
     :param item: The item of the queue.
     :param anchor: The unix time at which the queue's ``elapsed_time`` held.
-    :param include_image: Include the url of the artwork.
     """
     media = item.media_item
     album = getattr(media, "album", None)
@@ -89,13 +87,12 @@ def track_payload(
         position += max(now - anchor, 0) * speed
     started_at = now - position / speed
     image_url: str | None = None
-    if include_image:
-        if stream and stream.image_url:
-            image_url = stream.image_url
-        elif item.image:
-            # prefer_proxy=False gives the provider's own url where one exists, which a
-            # receiver outside the network (such as Discord) can fetch
-            image_url = mass.metadata.get_image_url(item.image, prefer_proxy=False)
+    if stream and stream.image_url:
+        image_url = stream.image_url
+    elif item.image:
+        # prefer_proxy=False gives the provider's own url where one exists, which a
+        # receiver outside the network (such as Discord) can fetch
+        image_url = mass.metadata.get_image_url(item.image, prefer_proxy=False)
     payload: dict[str, Any] = {
         "queue_item_id": item.queue_item_id,
         "uri": item.uri,
