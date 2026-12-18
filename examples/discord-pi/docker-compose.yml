@@ -10,7 +10,7 @@ services:
     shm_size: 512m
     environment:
       DISCORD_CLIENT_ID: "your application id"
-      MA_WEBHOOK_SECRET: "the signing secret of the agent"
+      MA_WEBHOOK_SECRET: "the signing secret of the webhook"
       MA_USERNAME: ""                # optional: only this Music Assistant user
       DISCORD_ARTWORK_WEBHOOK: ""    # optional: see discord_presence.py
       VNC_PASSWORD: "change me"      # empty: no VNC

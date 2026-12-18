@@ -4,28 +4,37 @@ A [Music Assistant](https://music-assistant.io) community plugin that posts play
 JSON to webhooks, so other apps can act on them: a Discord rich presence, a light that follows
 the music, a "now playing" page, a log of what each person listens to.
 
-Each **instance** of the plugin is one **agent**: one URL, the events it wants, and optionally the
-users and players it cares about. Add one instance per app.
+Add the plugin once, then add as many **webhooks** to it as you like, one per app. Each has its
+own URL, authentication and events, and optionally the users and players it cares about.
 
-## Setting up an agent
+## Setting up
 
-Settings → Plugins → Add a plugin → **Webhook events**.
+1. Settings → Plugins → Add a plugin → **Webhook events**. It asks for nothing.
+2. Open the plugin's settings and press **Add a webhook**. A section for it appears.
+3. Fill in its URL and whatever else it needs, and save. Press **Add a webhook** again for another.
 
-| Step | Setting | What it does |
-|---|---|---|
-| Setup | Webhook URL | Where the events are posted (`http://` or `https://`). |
-| Setup | Signing secret | Optional. Signs every request (see [Verifying requests](#verifying-requests)). |
-| Setup | Authorization header | Optional, advanced. Sent as `Authorization`, e.g. `Bearer <token>`. |
-| Options | Events to send | Any of the events below. Default: track changed, playback state, seek. |
-| Options | Only for these users | Empty means every user. |
-| Options | Only for these players | Empty means every player. |
-| Options | Skip playback without a user | Playback started from a speaker's own app has no user. |
-| Options | Include artwork URL | Adds `track.image_url`, the provider's own URL where there is one. |
-| Options | Embed artwork the internet cannot reach | For artwork only this server serves (local files), also sends a 300 px copy as a data URL in `track.image_data`. |
-| Options | Timeout, retries | Advanced. Failed deliveries are retried with back-off; 4xx answers are not retried. |
-| Options | Send a test event | Posts a `test` event and shows the HTTP status the webhook answered with. |
+Every webhook has these settings:
 
-Change the URL or secret with **Reconfigure**; changing an option reloads the agent.
+| Setting | What it does |
+|---|---|
+| Name | Heads its section, and is sent as `agent` in the payload. |
+| Webhook URL | Where the events are posted (`http://` or `https://`). Nothing is sent while it is empty. |
+| Signing secret | Optional. Signs every request (see [Verifying requests](#verifying-requests)). |
+| Authorization header | Optional. Sent as `Authorization`, e.g. `Bearer <token>`. |
+| Events to send | Any of the events below. Default: track changed, playback state, seek. |
+| Only for these users | Empty means every user. |
+| Only for these players | Empty means every player. |
+| Skip playback without a user | Playback started from a speaker's own app has no user. |
+| Include artwork URL | Adds `track.image_url`, the provider's own URL where there is one. |
+| Embed artwork the internet cannot reach | For artwork only this server serves (local files), also sends a 300 px copy as a data URL in `track.image_data`. |
+| Timeout, retries | Advanced. Failed deliveries are retried with back-off; 4xx answers are not retried. |
+| Send a test event | Posts a `test` event with the saved settings and shows the HTTP status the webhook answered with. |
+| Remove this webhook | Deletes the webhook and its secrets right away. |
+
+Saving a change reloads the plugin, with all its webhooks.
+
+The plugin can only be added once. Versions before this one used an instance per webhook: remove
+those instances before updating, then add the plugin again and add its webhooks.
 
 ## Events
 

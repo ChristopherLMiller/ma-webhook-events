@@ -1,8 +1,8 @@
 """
 Show what you play in Music Assistant as your Discord status ("Listening to ...").
 
-Run this on the computer where the Discord app runs, then add a Webhook events agent in Music
-Assistant with:
+Run this on the computer where the Discord app runs, then add a webhook to the Webhook
+events plugin in Music Assistant with:
 
 - Webhook URL: http://<this computer>:8765/hook
 - Events: track changed, playback state changed, position changed (seek)
@@ -15,7 +15,7 @@ what Discord shows after "Listening to".
 
 Environment variables:
     DISCORD_CLIENT_ID        the id of your Discord application (required)
-    MA_WEBHOOK_SECRET        the signing secret of the agent (optional)
+    MA_WEBHOOK_SECRET        the signing secret of the webhook (optional)
     MA_USERNAME              only react to this Music Assistant user (optional)
     PORT                     the port to listen on (default 8765)
     DISCORD_ARTWORK_WEBHOOK  a Discord channel webhook URL (optional): artwork that the internet

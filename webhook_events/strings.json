@@ -1,18 +1,23 @@
 {
   "manifest": {
     "name": "Webhook events",
-    "description": "Sends playback events (track changes, play state, seeks, volume, favorites) with the player, the user and the track details and artwork they concern as JSON to a webhook URL you set, so other apps such as a Discord rich presence can act on them. Never sends audio."
+    "description": "Sends playback events (track changes, play state, seeks, volume, favorites) with the player, the user and the track details and artwork they concern as JSON to the webhook URLs you add, so other apps such as a Discord rich presence can act on them. Never sends audio."
   },
-  "setup_flow": {
-    "user": {
-      "title": "Where to send the events",
-      "description": "Each instance of this plugin is one agent that posts to one URL. Add another instance for another app."
-    }
+  "config_categories": {
+    "webhook": "Webhook: {0}"
   },
   "config_entries": {
+    "add_webhook": {
+      "label": "Add a webhook",
+      "description": "Adds a section below for one more webhook. Fill in its URL and save."
+    },
+    "webhook_name": {
+      "label": "Name",
+      "description": "What this webhook is for, such as Discord. Sent along as agent, so a receiver can tell its webhooks apart."
+    },
     "webhook_url": {
       "label": "Webhook URL",
-      "description": "The http(s) address the events are posted to as JSON."
+      "description": "The http(s) address the events are posted to as JSON. Nothing is sent while this is empty."
     },
     "signing_secret": {
       "label": "Signing secret",
@@ -62,13 +67,17 @@
       "label": "Retries for a failed delivery"
     },
     "send_test": {
-      "label": "Send a test event"
+      "label": "Send a test event",
+      "description": "Uses the saved settings of this webhook, so save your changes first."
+    },
+    "remove_webhook": {
+      "label": "Remove this webhook"
     }
   },
   "config_actions": {
     "test_sent": "The webhook answered with HTTP {0}"
   },
   "errors": {
-    "invalid_url": "Enter an http:// or https:// URL."
+    "webhook_without_url": "Enter the URL of this webhook and save before sending a test event."
   }
 }
