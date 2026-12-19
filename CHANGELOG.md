@@ -2,6 +2,12 @@
 
 Written from the commit messages by `scripts/prepare_release.py`, on every pull request.
 
+## 1.0.1
+
+### Fixed
+
+- Replace the misshapen icon with a music note sending an event
+
 ## 1.0.0
 
 The first release.
