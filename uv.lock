@@ -2526,7 +2526,7 @@ wheels = [
 
 [[package]]
 name = "webhook-events"
-version = "1.0.1"
+version = "1.0.2"
 source = { virtual = "." }
 
 [package.dev-dependencies]
