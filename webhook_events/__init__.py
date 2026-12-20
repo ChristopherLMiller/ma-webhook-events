@@ -107,7 +107,7 @@ class WebhookEventsProvider(PluginProvider):
     _embedded: dict[tuple[str, str], str | None]
 
     async def get_config_entries(self) -> tuple[ConfigEntry, ...]:
-        """Return the button to add a webhook and the options of every webhook."""
+        """Return the options of every webhook, then the button to add one."""
         users = [
             ConfigValueOption(user.user_id, title=user.display_name or user.username)
             for user in await self.mass.webserver.auth.list_users()
@@ -123,17 +123,20 @@ class WebhookEventsProvider(PluginProvider):
         ]
         # no entry gets a value here: after an action the options page keeps what the user
         # typed but did not save yet in every entry that comes without one
-        entries = [
+        entries: list[ConfigEntry] = []
+        for number, webhook_id in enumerate(self._webhook_ids, 1):
+            name = self.config.get_value(config_key(webhook_id, CONF_NAME))
+            entries += webhook_entries(webhook_id, str(name or number), users, players)
+        # in a section of its own: the options page shows entries without one above all sections
+        entries.append(
             ConfigEntry(
                 key=CONF_ACTION_ADD,
                 type=ConfigEntryType.ACTION,
                 action=CONF_ACTION_ADD,
                 required=False,
+                category="more_webhooks",
             )
-        ]
-        for number, webhook_id in enumerate(self._webhook_ids, 1):
-            name = self.config.get_value(config_key(webhook_id, CONF_NAME))
-            entries += webhook_entries(webhook_id, str(name or number), users, players)
+        )
         return tuple(entries)
 
     async def handle_async_init(self) -> None:
