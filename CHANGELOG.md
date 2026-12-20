@@ -2,6 +2,12 @@
 
 Written from the commit messages by `scripts/prepare_release.py`, on every pull request.
 
+## 1.0.2
+
+### Fixed
+
+- Show the Add a webhook button below the webhooks you have
+
 ## 1.0.1
 
 ### Fixed

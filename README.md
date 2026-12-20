@@ -10,7 +10,8 @@ own URL, authentication and events, and optionally the users and players it care
 ## Setting up
 
 1. Settings → Plugins → Add a plugin → **Webhook events**. It asks for nothing.
-2. Open the plugin's settings and press **Add a webhook**. A section for it appears.
+2. Open the plugin's settings and press **Add a webhook**. A section for it appears
+   above the button.
 3. Fill in its URL and whatever else it needs, and save. Press **Add a webhook** again for another.
 
 Every webhook has these settings:

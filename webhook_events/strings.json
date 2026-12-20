@@ -4,12 +4,13 @@
     "description": "Sends playback events (track changes, play state, seeks, volume, favorites) with the player, the user and the track details and artwork they concern as JSON to the webhook URLs you add, so other apps such as a Discord rich presence can act on them. Never sends audio."
   },
   "config_categories": {
-    "webhook": "Webhook: {0}"
+    "webhook": "Webhook: {0}",
+    "more_webhooks": "More webhooks"
   },
   "config_entries": {
     "add_webhook": {
       "label": "Add a webhook",
-      "description": "Adds a section below for one more webhook. Fill in its URL and save."
+      "description": "Adds a section above for one more webhook. Fill in its URL and save."
     },
     "webhook_name": {
       "label": "Name",

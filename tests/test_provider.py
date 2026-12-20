@@ -387,8 +387,10 @@ async def test_texts_of_webhooks(mass: MusicAssistant) -> None:
     finally:
         TRANSLATION_RESOLVER.reset(token)
     assert all(text["label"] for text in texts)
-    headings = {text["category_label"] for text in texts if text["category"] != "generic"}
-    assert headings == {"Webhook: Discord", "Webhook: 2"}
+    # the options page shows the sections in this order, but "generic" always first
+    headings = list(dict.fromkeys(text["category_label"] for text in texts))
+    assert headings == ["Webhook: Discord", "Webhook: 2", "More webhooks"]
+    assert texts[-1]["key"] == "add_webhook"
 
 
 async def test_only_one_instance(mass: MusicAssistant) -> None:
