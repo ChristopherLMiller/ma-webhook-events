@@ -17,6 +17,7 @@ CONF_AUTH_HEADER: Final = "authorization_header"
 CONF_EVENTS: Final = "events"
 CONF_USERS: Final = "only_users"
 CONF_PLAYERS: Final = "only_players"
+CONF_SOURCES: Final = "only_sources"
 CONF_INCLUDE_IMAGE: Final = "include_image"
 CONF_EMBED_IMAGE: Final = "embed_image"
 CONF_SKIP_ANONYMOUS: Final = "skip_anonymous"
@@ -52,6 +53,7 @@ class WebhookEvent(StrEnum):
     VOLUME_CHANGED = "volume_changed"
     POWER_CHANGED = "power_changed"
     FAVORITE_UPDATED = "favorite_updated"
+    ARTIST_ADDED = "artist_added"
     TEST = "test"
 
 

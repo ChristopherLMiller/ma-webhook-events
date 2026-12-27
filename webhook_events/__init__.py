@@ -1,7 +1,7 @@
 """
 Webhook events plugin for Music Assistant.
 
-The plugin posts playback events as JSON to the webhooks added in its options. Each webhook has
+The plugin posts playback and library events as JSON to the webhooks added in its options. Each webhook has
 its own url, authentication, events, users and players. Other apps act on the events, such as a
 Discord rich presence that shows the track a user plays.
 """
@@ -19,12 +19,13 @@ from music_assistant_models.config_entries import (
     ConfigEntry,
     ConfigValueOption,
 )
-from music_assistant_models.enums import ConfigEntryType, EventType, PlaybackState
+from music_assistant_models.enums import ConfigEntryType, EventType, PlaybackState, ProviderType
 from music_assistant_models.errors import (
     ActionUnavailable,
     MediaNotFoundError,
     MusicAssistantError,
 )
+from music_assistant_models.media_items import Artist
 from music_assistant_models.player_queue import PlayerQueue
 
 from music_assistant.constants import CONF_PROVIDERS
@@ -121,12 +122,23 @@ class WebhookEventsProvider(PluginProvider):
             )
             if player.type in PLAYBACK_TARGET_TYPES
         ]
+        # by domain, so a source that is added again later still matches
+        sources = [
+            ConfigValueOption(domain, title=title)
+            for domain, title in sorted(
+                {
+                    provider.domain: provider.manifest.name
+                    for provider in self.mass.get_providers(ProviderType.MUSIC)
+                }.items(),
+                key=lambda source: source[1].lower(),
+            )
+        ]
         # no entry gets a value here: after an action the options page keeps what the user
         # typed but did not save yet in every entry that comes without one
         entries: list[ConfigEntry] = []
         for number, webhook_id in enumerate(self._webhook_ids, 1):
             name = self.config.get_value(config_key(webhook_id, CONF_NAME))
-            entries += webhook_entries(webhook_id, str(name or number), users, players)
+            entries += webhook_entries(webhook_id, str(name or number), users, players, sources)
         # in a section of its own: the options page shows entries without one above all sections
         entries.append(
             ConfigEntry(
@@ -189,6 +201,10 @@ class WebhookEventsProvider(PluginProvider):
             self._unsubscribe.append(
                 self.mass.subscribe(self._on_favorite_updated, EventType.FAVORITE_UPDATED)
             )
+        if WebhookEvent.ARTIST_ADDED in events:
+            self._unsubscribe.append(
+                self.mass.subscribe(self._on_media_item_added, EventType.MEDIA_ITEM_ADDED)
+            )
 
     async def unload(self, is_removed: bool = False) -> None:  # noqa: FBT001, FBT002
         """Stop listening and sending."""
@@ -239,7 +255,7 @@ class WebhookEventsProvider(PluginProvider):
         self._store_webhook_ids([known for known in self._webhook_ids if known != webhook_id])
         if webhook := self._webhooks.pop(webhook_id, None):
             await webhook.sender.stop()
-        for entry in webhook_entries(webhook_id, "", [], []):
+        for entry in webhook_entries(webhook_id, "", [], [], []):
             self.config.values.pop(entry.key, None)
             self.mass.config.remove(f"{CONF_PROVIDERS}/{self.instance_id}/values/{entry.key}")
 
@@ -332,12 +348,13 @@ class WebhookEventsProvider(PluginProvider):
         track: dict[str, Any] | None = None,
         data: dict[str, Any] | None = None,
         image: MediaItemImage | None = None,
+        sources: set[str] | None = None,
     ) -> None:
         """Queue an event for every webhook that wants it."""
         webhooks = [
             webhook
             for webhook in self._webhooks.values()
-            if webhook.wants(event, player_id, user_id)
+            if webhook.wants(event, player_id, user_id, sources)
         ]
         if not webhooks:
             return
@@ -451,7 +468,7 @@ class WebhookEventsProvider(PluginProvider):
             return False
         return abs(now.position - self._expected_position(before, now)) > SEEK_THRESHOLD
 
-    # played reports, player changes and favorites
+    # played reports, player changes, favorites and the library
 
     async def _on_media_item_played(self, event: MassEvent) -> None:
         report = cast("MediaItemPlaybackProgressReport", event.data)
@@ -521,5 +538,27 @@ class WebhookEventsProvider(PluginProvider):
                 "uri": update.uri,
                 "media_type": update.media_type.value,
                 "favorite": update.favorite,
+            },
+        )
+
+    async def _on_media_item_added(self, event: MassEvent) -> None:
+        artist = event.data
+        if not isinstance(artist, Artist):
+            return
+        # the server also stores artists nobody added, such as those of an added album
+        added = [mapping for mapping in artist.provider_mappings if mapping.in_library]
+        if not added:
+            return
+        await self._send(
+            WebhookEvent.ARTIST_ADDED,
+            sources={mapping.provider_domain for mapping in added},
+            data={
+                "uri": artist.uri,
+                "name": artist.name,
+                "mbid": artist.mbid,
+                "sources": [
+                    {"provider": mapping.provider_domain, "item_id": mapping.item_id}
+                    for mapping in sorted(added, key=lambda m: (m.provider_domain, m.item_id))
+                ],
             },
         )

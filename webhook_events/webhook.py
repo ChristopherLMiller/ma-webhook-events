@@ -21,6 +21,7 @@ from .constants import (
     CONF_RETRIES,
     CONF_SECRET,
     CONF_SKIP_ANONYMOUS,
+    CONF_SOURCES,
     CONF_TIMEOUT,
     CONF_URL,
     CONF_USERS,
@@ -67,6 +68,7 @@ def webhook_entries(
     title: str,
     users: list[ConfigValueOption],
     players: list[ConfigValueOption],
+    sources: list[ConfigValueOption],
 ) -> list[ConfigEntry]:
     """
     Return the options of one webhook, shown as a section of its own.
@@ -75,6 +77,7 @@ def webhook_entries(
     :param title: What the heading of the section calls the webhook.
     :param users: The users to choose from.
     :param players: The players to choose from.
+    :param sources: The music sources to choose from.
     """
 
     def entry(option: str, entry_type: ConfigEntryType, **kwargs: Any) -> ConfigEntry:
@@ -122,6 +125,13 @@ def webhook_entries(
             default_value=[],
             options=players,
         ),
+        entry(
+            CONF_SOURCES,
+            ConfigEntryType.STRING,
+            multi_value=True,
+            default_value=[],
+            options=sources,
+        ),
         entry(CONF_SKIP_ANONYMOUS, ConfigEntryType.BOOLEAN, default_value=False),
         entry(CONF_INCLUDE_IMAGE, ConfigEntryType.BOOLEAN, default_value=True),
         entry(
@@ -145,6 +155,7 @@ class Webhook:
     events: set[WebhookEvent]
     users: list[str]
     players: list[str]
+    sources: list[str]
     skip_anonymous: bool
     include_image: bool
     embed_image: bool
@@ -183,6 +194,7 @@ class Webhook:
             },
             users=value(CONF_USERS, []),
             players=value(CONF_PLAYERS, []),
+            sources=value(CONF_SOURCES, []),
             skip_anonymous=value(CONF_SKIP_ANONYMOUS, default=False),
             include_image=value(CONF_INCLUDE_IMAGE, default=True),
             embed_image=value(CONF_EMBED_IMAGE, default=True),
@@ -197,18 +209,30 @@ class Webhook:
             ),
         )
 
-    def wants(self, event: WebhookEvent, player_id: str | None, user_id: str | None) -> bool:
+    def wants(
+        self,
+        event: WebhookEvent,
+        player_id: str | None,
+        user_id: str | None,
+        sources: set[str] | None = None,
+    ) -> bool:
         """
         Return whether this webhook receives an event for a player and a user.
 
         :param event: The event.
         :param player_id: The player the event is about, if any.
         :param user_id: The user the event is about, if any.
+        :param sources: The domains of the music sources the event is about, if any.
         """
         if event not in self.events:
             return False
         if self.players and player_id is not None and player_id not in self.players:
             return False
+        if self.sources and sources is not None and sources.isdisjoint(self.sources):
+            return False
+        if event == WebhookEvent.ARTIST_ADDED:
+            # the server does not tell who added it; this is no anonymous playback either
+            return not self.users
         if user_id is None:
             # without a user filter, anonymous playback (such as from a speaker's own app) counts
             return not self.users and not self.skip_anonymous

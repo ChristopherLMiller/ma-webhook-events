@@ -129,8 +129,8 @@ Every event has the same top-level shape:
 | `timestamp` | number | When the event was created: unix time in seconds, 3 decimals. |
 | `server_id` | string | Id of the Music Assistant server. |
 | `agent` | string | Name of the webhook that sent it, or of the plugin when the webhook has no name. Users can rename both. |
-| `player` | [Player](#41-player) or `null` | The player the event is about. `null` for `favorite_updated` and `test`. |
-| `user` | [User](#42-user) or `null` | The user the event is about. `null` for playback without a user and for `test`. |
+| `player` | [Player](#41-player) or `null` | The player the event is about. `null` for `favorite_updated`, `artist_added` and `test`. |
+| `user` | [User](#42-user) or `null` | The user the event is about. `null` for playback without a user, for `artist_added` and for `test`. |
 | `track` | [Track](#43-track) or `null` | What the player plays. Only set for `track_changed`, `playback_state_changed` and `seek`. |
 | `data` | object | Event-specific data (section 5). Always an object, `{}` when there is none. |
 
@@ -425,7 +425,34 @@ A user liked, disliked or cleared an item.
 "data": { "uri": "library://album/17", "media_type": "album", "favorite": true }
 ```
 
-### 5.9 `test`
+### 5.9 `artist_added`
+
+An artist is new in the library: someone added it, such as from a search, or a sync of a music
+source found it. Artists the server only stores because one of their albums or tracks was added
+are not sent, and neither is an artist it already knew.
+
+- `player`, `user`, `track`: `null`. MA does not tell who added it, so an agent that is limited to
+  some users does not get this event.
+- An agent can be limited to some music sources, such as to leave out local files.
+- `data`:
+
+| Field | Type | Description |
+|---|---|---|
+| `uri` | string | MA's id of the artist in the library. |
+| `name` | string | Name of the artist. |
+| `mbid` | string or `null` | MusicBrainz artist id. Often `null`: MA looks it up after the artist is added. |
+| `sources` | array of object | The music sources it was added from: `provider` (the domain, such as `ytmusic`) and `item_id` (its id there). |
+
+```json
+"data": {
+  "uri": "library://artist/42",
+  "name": "Artist A",
+  "mbid": null,
+  "sources": [{ "provider": "ytmusic", "item_id": "UC1234" }]
+}
+```
+
+### 5.10 `test`
 
 Sent when someone presses **Send a test event** in the agent's settings. Always sent, whatever
 events the agent selected. The MA settings page shows the HTTP status you answer with.

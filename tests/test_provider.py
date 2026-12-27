@@ -20,7 +20,7 @@ from music_assistant_models.enums import (
 )
 from music_assistant_models.errors import InvalidConfigValueError, MusicAssistantError
 from music_assistant_models.event import MassEvent
-from music_assistant_models.media_items import MediaItemImage, ProviderMapping, Track
+from music_assistant_models.media_items import Album, Artist, MediaItemImage, ProviderMapping, Track
 from music_assistant_models.player_queue import PlayerQueue
 from music_assistant_models.queue_item import QueueItem
 from music_assistant_models.translations import TRANSLATION_RESOLVER
@@ -400,3 +400,79 @@ async def test_only_one_instance(mass: MusicAssistant) -> None:
     assert step.type == FlowStepType.ABORT
     assert step.reason == "already_configured"
     assert len(await mass.config.get_provider_configs(provider_domain=DOMAIN)) == 1
+
+
+def _artist(name: str, domain: str, *, in_library: bool = True) -> Artist:
+    item_id = name.lower()
+    return Artist(
+        item_id=item_id,
+        provider=domain,
+        name=name,
+        provider_mappings={
+            ProviderMapping(
+                item_id=item_id,
+                provider_domain=domain,
+                provider_instance=domain,
+                in_library=in_library,
+            )
+        },
+    )
+
+
+async def test_artist_added(mass: MusicAssistant, receiver: tuple[Receiver, str]) -> None:
+    """An artist new in the library is sent once, and only for the sources of the webhook."""
+    rec, url = receiver
+    await _add_agent(
+        mass, url, events=["artist_added"], only_sources=["ytmusic"], skip_anonymous=True
+    )
+    added = await mass.music.artists.add_item_to_library(_artist("Wanted", "ytmusic"))
+    payload = await rec.next_payload()
+    assert payload["event"] == "artist_added"
+    assert payload["user"] is None
+    assert payload["data"] == {
+        "uri": added.uri,
+        "name": "Wanted",
+        "mbid": None,
+        "sources": [{"provider": "ytmusic", "item_id": "wanted"}],
+    }
+    # known already, from another source, and only stored for something else
+    await mass.music.artists.add_item_to_library(_artist("Wanted", "ytmusic"))
+    await mass.music.artists.add_item_to_library(_artist("Local", "filesystem_local"))
+    await mass.music.artists.add_item_to_library(_artist("Other", "ytmusic", in_library=False))
+    await asyncio.sleep(0.5)
+    assert len(rec.requests) == 1
+
+
+async def test_artist_of_added_album(mass: MusicAssistant, receiver: tuple[Receiver, str]) -> None:
+    """The artist of an added album was not added itself, so it is not sent."""
+    rec, url = receiver
+    await _add_agent(mass, url, events=["artist_added"])
+    artist = _artist("Album artist", "ytmusic", in_library=False)
+    album = Album(
+        item_id="album",
+        provider="ytmusic",
+        name="Album",
+        provider_mappings={
+            ProviderMapping(
+                item_id="album",
+                provider_domain="ytmusic",
+                provider_instance="ytmusic",
+                in_library=True,
+            )
+        },
+    )
+    album.artists.append(artist)
+    await mass.music.albums.add_item_to_library(album)
+    await asyncio.sleep(0.5)
+    assert rec.requests == []
+
+
+async def test_artist_added_with_user_filter(
+    mass: MusicAssistant, receiver: tuple[Receiver, str]
+) -> None:
+    """Without knowing who added an artist, a webhook for some users does not get it."""
+    rec, url = receiver
+    await _add_agent(mass, url, events=["artist_added"], only_users=["someone"])
+    await mass.music.artists.add_item_to_library(_artist("Wanted", "ytmusic"))
+    await asyncio.sleep(0.5)
+    assert rec.requests == []

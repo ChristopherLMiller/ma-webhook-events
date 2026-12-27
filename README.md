@@ -27,6 +27,7 @@ Every webhook has these settings:
 | Only for these players | Empty means every player. |
 | Skip playback without a user | Playback started from a speaker's own app has no user. |
 | Include artwork URL | Adds `track.image_url`, the provider's own URL where there is one. |
+| Only artists from these sources | Limits `artist_added` to artists from the chosen music sources, such as to leave out what a scan of local files finds. |
 | Embed artwork the internet cannot reach | For artwork only this server serves (local files), also sends a 300 px copy as a data URL in `track.image_data`. |
 | Timeout, retries | Advanced. Failed deliveries are retried with back-off; 4xx answers are not retried. |
 | Send a test event | Posts a `test` event with the saved settings and shows the HTTP status the webhook answered with. |
@@ -49,6 +50,7 @@ those instances before updating, then add the plugin again and add its webhooks.
 | `volume_changed` | Volume or mute changes (sent once it settles) | `volume`, `muted` |
 | `power_changed` | A player is turned on or off | `powered` |
 | `favorite_updated` | A user likes, dislikes or clears an item | `uri`, `media_type`, `favorite` (`true`, `false` or `null`) |
+| `artist_added` | An artist is new in the library, from a search or a sync | `uri`, `name`, `mbid`, `sources` |
 | `test` | The test button | `message` |
 
 ## Payload
@@ -88,7 +90,7 @@ Every request is a `POST` with `Content-Type: application/json`:
 ```
 
 - `user` is the person who started the playback; it is `null` for playback without a user.
-  `player` is `null` for `favorite_updated`.
+  `player` is `null` for `favorite_updated`, and both are `null` for `artist_added`.
 - `track` is set for the queue events. `started_at` and `ends_at` are unix times derived from the
   position, ready for a progress bar or a Discord timer; they hold while `state` is `playing`.
 - For a radio station, `track.name`, `artist` and `album` are the song on air and `track.stream`
