@@ -2,6 +2,12 @@
 
 Written from the commit messages by `scripts/prepare_release.py`, on every pull request.
 
+## 1.1.0
+
+### New
+
+- Send an event when an artist is added to the library
+
 ## 1.0.2
 
 ### Fixed
